@@ -219,7 +219,9 @@ npm run deploy   # runs portrait check + wrangler pages deploy
 | File | Purpose |
 |------|---------|
 | `index.html` | Main catalog — grid + detail slide views; fetches designs from D1 API |
-| `admin.html` | Price admin — enter/edit ₹ prices per design |
+| `upcoming.html` | Upcoming catalog — `/upcoming` path for upcoming designs preview |
+| `admin.html` | Catalog admin — enter/edit ₹ prices, toggle between Ready & Upcoming designs |
+| `upload.html` | Mobile/desktop upload page with toggle for Ready vs Upcoming designs |
 | `price-catalog.html` | Price catalog — scrollable full-screen feed with prices |
 | `dashboard.html` | Analytics dashboard (key-protected via `DASH_KEY` secret) |
 | `functions/api/catalog.js` | Catalog API (visits, hearts, reach, CTA, sources) — D1-backed |
@@ -252,7 +254,7 @@ npm run deploy   # runs portrait check + wrangler pages deploy
 | `cta` | Per-design WhatsApp CTA click counts |
 | `sources` | Traffic sources per day (utm/referrer/direct) |
 | `prices` | Per-design prices in ₹ |
-| `designs` | Design metadata + sort order (R2 holds the images) |
+| `designs` | Design metadata + sort order + `is_upcoming` flag (R2 holds the images) |
 
 ### Common Commands
 

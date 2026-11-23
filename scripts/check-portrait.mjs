@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const IMAGE_RE = /\.(jpe?g|png|webp|gif)$/i;
-const SKIP_DIRS = new Set([".wrangler", "node_modules", ".git"]);
+const SKIP_DIRS = new Set([".wrangler", "node_modules", ".git", ".staging_mahavir", ".pages-dist"]);
 
 // ---- EXIF orientation ------------------------------------------------------
 // Tag 0x0112. Values 5-8 mean the image must be rotated 90°, so swap w/h.

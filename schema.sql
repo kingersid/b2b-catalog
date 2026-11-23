@@ -60,7 +60,8 @@ CREATE TABLE IF NOT EXISTS designs (
   name        TEXT NOT NULL DEFAULT '',  -- display label; falls back to design_id
   sort_order  INTEGER NOT NULL DEFAULT 0,-- grid order (highest first)
   created_at  TEXT NOT NULL DEFAULT (datetime('now')),
-  active      INTEGER NOT NULL DEFAULT 1  -- 0 = hidden (soft delete)
+  active      INTEGER NOT NULL DEFAULT 1, -- 0 = hidden (soft delete)
+  is_upcoming INTEGER NOT NULL DEFAULT 0  -- 1 = upcoming designs, 0 = ready designs (status quo)
 );
 
 -- Human-verified sales facts. Prices remain in the separate prices table.

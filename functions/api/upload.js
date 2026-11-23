@@ -1,8 +1,9 @@
 // Chandni Silk Mills catalog — upload endpoint (Pages Function).
 //
 //   POST /api/upload   multipart/form-data:
-//     key    -> must equal the UPLOAD_KEY secret (only the owner can upload)
-//     design -> one image file (the optimized JPG produced client-side)
+//     key         -> must equal the UPLOAD_KEY secret (only the owner can upload)
+//     design      -> one image file (the optimized JPG produced client-side)
+//     is_upcoming -> "1" or "true" for upcoming designs; defaults to 0 (ready designs)
 //
 // What it does:
 //   1. Verifies the shared key.
@@ -57,6 +58,10 @@ export async function onRequestPost({ request, env }) {
   const ext = file.name.split(".").pop().toLowerCase() === "webp" ? "webp" : "jpg";
   const name = file.name.replace(/\.[^.]+$/, "").slice(0, 80); // filename stem for display
 
+  // Upcoming toggle: status quo is ready designs (is_upcoming = 0)
+  const upcomingVal = String(form.get("is_upcoming") || form.get("upcoming") || "").toLowerCase();
+  const isUpcoming = upcomingVal === "1" || upcomingVal === "true" || upcomingVal === "on" ? 1 : 0;
+
   // Prevent duplicate uploads by normalized name or design_id reuse
   const normalized = name.toLowerCase();
   const exists = await env.CATALOG_DB.prepare(
@@ -78,11 +83,11 @@ export async function onRequestPost({ request, env }) {
 
     // 2. Assign the highest order so new uploads appear first in the catalog.
     await env.CATALOG_DB.prepare(
-      "INSERT INTO designs (design_id, name, sort_order) VALUES (?, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM designs))"
-    ).bind(designId, name).run();
+      "INSERT INTO designs (design_id, name, sort_order, is_upcoming) VALUES (?, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM designs), ?)"
+    ).bind(designId, name, isUpcoming).run();
 
     const created = await env.CATALOG_DB.prepare(
-      "SELECT design_id, name, sort_order, created_at, active FROM designs WHERE design_id = ?"
+      "SELECT design_id, name, sort_order, created_at, active, is_upcoming FROM designs WHERE design_id = ?"
     ).bind(designId).first();
 
     return json({ ok: true, design: created, url: `/designs/original/${designId}.${ext}` });

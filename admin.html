@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Prices — Chandni Silk Mills</title>
+<title>Prices & Designs — Chandni Silk Mills</title>
 <style>
   :root {
     --bg: #0b0b0e;
@@ -60,7 +60,36 @@
   }
   .rule b { color: var(--text); }
 
-  .stats { display: flex; gap: 14px; margin-bottom: 16px; font-size: 13px; color: var(--muted); }
+  .filter-bar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  .filter-pill {
+    padding: 8px 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(10,10,14,0.6);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .filter-pill:hover { border-color: rgba(255,255,255,0.3); color: var(--text); }
+  .filter-pill.active {
+    background: var(--accent);
+    color: #0b0b0e;
+    border-color: var(--accent);
+  }
+  .filter-pill.active.upcoming-active {
+    background: var(--accent-2);
+    color: #0b0b0e;
+    border-color: var(--accent-2);
+  }
+
+  .stats { display: flex; gap: 14px; margin-bottom: 16px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
   .stats b { color: var(--text); font-variant-numeric: tabular-nums; }
 
   .grid {
@@ -93,6 +122,17 @@
     padding: 2px 6px;
     font-variant-numeric: tabular-nums;
   }
+  .card .thumb .upcoming-badge {
+    position: absolute;
+    right: 6px; top: 6px;
+    font-size: 9.5px;
+    font-weight: 800;
+    color: #0b0b0e;
+    background: var(--accent-2);
+    border-radius: 6px;
+    padding: 2px 6px;
+    letter-spacing: .04em;
+  }
   .card .body { padding: 10px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
   .card .name {
     font-size: 10.5px;
@@ -103,45 +143,52 @@
   }
   .card .current {
     font-size: 15px;
-    font-weight: 800;
-    color: var(--accent-2);
+    font-weight: 700;
+    color: var(--accent);
     font-variant-numeric: tabular-nums;
-    min-height: 20px;
   }
-  .card .current.empty { color: var(--muted); font-weight: 400; font-size: 12px; }
-  .fabric-row { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); margin-top: 6px; }
-  .fabric-row select { flex: 1; min-width: 0; background: #10131a; color: var(--text); border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; padding: 6px 8px; font-size: 13px; }
-  .fabric-feedback { font-size: 11px; min-height: 14px; margin-top: 2px; }
-  .fabric-feedback.success { color: var(--accent); }
-  .fabric-feedback.error { color: #fca5a5; }
-  .row { display: flex; gap: 6px; }
+  .card .current.empty { color: var(--muted); font-size: 12px; font-weight: 400; }
+  .row {
+    display: flex;
+    gap: 6px;
+  }
   .row input {
     flex: 1;
     min-width: 0;
     background: #10131a;
     border: 1px solid rgba(255,255,255,0.16);
     border-radius: 8px;
-    color: var(--text);
     padding: 8px 10px;
     font-size: 14px;
-    font-family: inherit;
-    outline: none;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
   }
-  .row input:focus { border-color: rgba(245,196,81,0.6); }
-  .row input::placeholder { color: var(--muted); }
   .row button {
-    border: 1px solid rgba(245,196,81,0.5);
-    background: rgba(245,196,81,0.12);
-    color: var(--accent-2);
+    background: var(--accent);
+    color: #0b0b0e;
+    border: none;
     border-radius: 8px;
-    padding: 8px 14px;
+    padding: 8px 12px;
     font-size: 13px;
     font-weight: 700;
     cursor: pointer;
-    white-space: nowrap;
-    transition: background 0.15s;
   }
-  .row button:hover { background: rgba(245,196,81,0.25); }
+  .fabric-row { display: grid; gap: 4px; }
+  .fabric-row label { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+  .fabric-select {
+    width: 100%;
+    background: #10131a;
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 7px;
+    color: var(--text);
+    padding: 7px;
+    font: inherit;
+    font-size: 12px;
+  }
+  .fabric-feedback { font-size: 11px; min-height: 14px; }
+  .fabric-feedback:empty { display: none; }
+  .fabric-feedback.success { color: var(--accent); }
+  .fabric-feedback.error { color: #fca5a5; }
   .row button:disabled { opacity: 0.5; cursor: default; }
   .saved {
     font-size: 11px;
@@ -152,9 +199,14 @@
   .manage-row { display: flex; gap: 6px; }
   .visibility {
     flex: 1; border: 1px solid rgba(248,113,113,0.5); background: rgba(248,113,113,0.1);
-    color: #fca5a5; border-radius: 8px; padding: 8px; font-weight: 700; cursor: pointer;
+    color: #fca5a5; border-radius: 8px; padding: 7px 8px; font-weight: 700; cursor: pointer; font-size: 11.5px;
   }
   .visibility.restore { border-color: rgba(52,211,153,0.5); background: rgba(52,211,153,0.1); color: var(--accent); }
+  .toggle-upcoming-btn {
+    flex: 1; border: 1px solid rgba(245,196,81,0.5); background: rgba(245,196,81,0.1);
+    color: var(--accent-2); border-radius: 8px; padding: 7px 8px; font-weight: 700; cursor: pointer; font-size: 11.5px;
+  }
+  .toggle-upcoming-btn:hover { background: rgba(245,196,81,0.2); }
   .card.hidden-design { opacity: 0.62; }
   .card.hidden-design .thumb::after {
     content: "HIDDEN"; position: absolute; inset: auto 6px 6px; text-align: center;
@@ -208,6 +260,7 @@
     .row { flex-direction: column; }
     .row input { min-width: unset; }
     .row button { width: 100%; }
+    .manage-row { flex-direction: column; }
   }
 </style>
 </head>
@@ -215,12 +268,14 @@
 
 <header>
   <div>
-    <h1>Catalog Prices — <span>Chandni Silk Mills</span></h1>
-    <div class="sub">Enter the ₹ price shown on each design in the price catalog</div>
+    <h1>Catalog Admin — <span>Chandni Silk Mills</span></h1>
+    <div class="sub">Manage prices, metadata, and toggles for ready and upcoming designs</div>
   </div>
   <div class="links">
     <a class="pill" href="price-catalog.html">← Price catalog</a>
     <a class="pill" href="index.html">Full catalog</a>
+    <a class="pill" href="upcoming.html">Upcoming catalog</a>
+    <a class="pill" href="upload.html">Upload ＋</a>
   </div>
   <div class="key-wrap">
     <input type="password" id="key" placeholder="Admin access key" autocomplete="off">
@@ -228,13 +283,17 @@
 </header>
 
 <div class="rule">
-  Prices are <b>separate</b> from the main catalog's analytics. A design with no price shows
-  <b>“Price on request”</b> in the catalog. Type a price (e.g. <b>450</b>) and press Save —
-  it updates the price catalog immediately.
+  <b>Upcoming vs Ready:</b> Designs are <b>Ready</b> by default (status quo). Toggle below to view or move designs between <b>Ready</b> and <b>Upcoming (/upcoming)</b>.
+</div>
+
+<div class="filter-bar">
+  <button type="button" class="filter-pill active" id="filter-ready">Ready Designs (<span id="count-ready">0</span>)</button>
+  <button type="button" class="filter-pill" id="filter-upcoming">Upcoming Designs (<span id="count-upcoming">0</span>)</button>
+  <button type="button" class="filter-pill" id="filter-all">All (<span id="count-all">0</span>)</button>
 </div>
 
 <div class="stats">
-  <span>Designs: <b id="stat-total">0</b></span>
+  <span>Showing: <b id="stat-showing">0</b></span>
   <span>Priced: <b id="stat-done">0</b></span>
   <span>Agent ready: <b id="stat-ready">0</b></span>
 </div>
@@ -249,18 +308,38 @@
   const METADATA_API = ORIGIN + "/api/product-metadata";
 
   const grid = document.getElementById("grid");
-  const statTotal = document.getElementById("stat-total");
+  const statShowing = document.getElementById("stat-showing");
   const statDone = document.getElementById("stat-done");
   const statReady = document.getElementById("stat-ready");
+  const countReady = document.getElementById("count-ready");
+  const countUpcoming = document.getElementById("count-upcoming");
+  const countAll = document.getElementById("count-all");
   const keyInput = document.getElementById("key");
+
+  let currentFilter = 'ready'; // default status quo: ready designs
+
+  document.getElementById("filter-ready").onclick = () => setFilter('ready');
+  document.getElementById("filter-upcoming").onclick = () => setFilter('upcoming');
+  document.getElementById("filter-all").onclick = () => setFilter('all');
+
+  function setFilter(filter) {
+    currentFilter = filter;
+    document.getElementById("filter-ready").className = "filter-pill" + (filter === 'ready' ? " active" : "");
+    document.getElementById("filter-upcoming").className = "filter-pill" + (filter === 'upcoming' ? " active upcoming-active" : "");
+    document.getElementById("filter-all").className = "filter-pill" + (filter === 'all' ? " active" : "");
+    render();
+  }
+
   const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[character]);
+
   keyInput.value = localStorage.getItem("uploadKey") || "";
   keyInput.addEventListener("change", () => {
     localStorage.setItem("uploadKey", keyInput.value.trim());
     init();
   });
+
   let designs = [];
   const metadataFields = [
     ["title", "Product name"], ["pattern", "Work / pattern"],
@@ -273,7 +352,6 @@
   function fabricOptions(selected) {
     const value = String(selected || "");
     const list = FABRIC_LABELS.slice();
-    // Keep an older free-text value visible instead of silently dropping it.
     if (value && !list.includes(value)) list.push(value);
     return ['<option value="">— not set —</option>']
       .concat(list.map((f) => '<option value="' + f + '"' + (f === value ? " selected" : "") + ">" + f + "</option>"))
@@ -284,16 +362,30 @@
 
   function render() {
     grid.innerHTML = "";
+    
+    // Filter according to selected tab (default is ready)
+    const filtered = designs.filter((d) => {
+      if (currentFilter === 'ready') return !d.is_upcoming;
+      if (currentFilter === 'upcoming') return !!d.is_upcoming;
+      return true; // 'all'
+    });
+
     let done = 0;
-    designs.forEach((design, i) => {
+    filtered.forEach((design, i) => {
       const item = design.name || design.design_id;
       const elementId = design.design_id;
       const p = design.price;
       if (p != null) done++;
+      const isUp = Boolean(design.is_upcoming);
+
       const card = document.createElement("div");
       card.className = "card" + (design.active ? "" : " hidden-design");
       card.innerHTML =
-        '<div class="thumb"><span class="idx">#' + (i + 1) + '</span><img src="' + ORIGIN + '/api/designs?img=' + encodeURIComponent('designs/original/' + design.design_id + '.jpg') + '" alt="" loading="lazy" decoding="async"></div>' +
+        '<div class="thumb">' +
+          '<span class="idx">#' + (i + 1) + '</span>' +
+          (isUp ? '<span class="upcoming-badge">UPCOMING</span>' : '') +
+          '<img src="' + ORIGIN + '/api/designs?img=' + encodeURIComponent('designs/original/' + design.design_id + '.jpg') + '" alt="" loading="lazy" decoding="async">' +
+        '</div>' +
         '<div class="body">' +
           '<div class="name">' + escapeHtml(item) + '</div>' +
           '<div class="current ' + (p != null ? "" : "empty") + '" id="cur-' + elementId + '">' +
@@ -307,7 +399,10 @@
           '<div class="saved" id="msg-' + elementId + '"></div>' +
           '<div class="fabric-row"><label>Fabric</label><select class="fabric-select">' + fabricOptions(design.fabric_type) + '</select></div>' +
           '<div class="fabric-feedback" role="status" aria-live="polite"></div>' +
-          '<div class="manage-row"><button type="button" class="visibility ' + (design.active ? '' : 'restore') + '">' + (design.active ? 'Hide design' : 'Restore design') + '</button></div>' +
+          '<div class="manage-row">' +
+            '<button type="button" class="visibility ' + (design.active ? '' : 'restore') + '">' + (design.active ? 'Hide' : 'Restore') + '</button>' +
+            '<button type="button" class="toggle-upcoming-btn">' + (isUp ? 'Move to Ready' : 'Move to Upcoming') + '</button>' +
+          '</div>' +
           '<details class="metadata"><summary>Sales details · <span class="ready-tag ' + (isAgentReady(design) ? '' : 'incomplete') + '">' + (isAgentReady(design) ? 'Agent ready' : 'Needs details') + '</span></summary>' +
             '<div class="metadata-grid">' + metadataFields.map(([field, label]) =>
               '<label>' + label + '<input data-meta="' + field + '" value="' + escapeHtml(design[field] ?? '') + '"' +
@@ -320,19 +415,23 @@
           '<div class="metadata-feedback" role="status" aria-live="polite"></div>' +
         "</div>";
       grid.appendChild(card);
+
       const input = card.querySelector("input");
       const btn = card.querySelector("button");
       const msg = card.querySelector(".saved");
       const visibility = card.querySelector(".visibility");
+      const toggleUpcoming = card.querySelector(".toggle-upcoming-btn");
       const saveMetadata = card.querySelector(".save-metadata");
       const metadataDetails = card.querySelector(".metadata");
       const metadataFeedback = card.querySelector(".metadata-feedback");
       const fabricSelect = card.querySelector(".fabric-select");
       const fabricFeedback = card.querySelector(".fabric-feedback");
+
       card.querySelectorAll("[data-meta]").forEach((field) => {
         field.addEventListener("input", () => { metadataFeedback.textContent = ""; });
         field.addEventListener("change", () => { metadataFeedback.textContent = ""; });
       });
+
       saveMetadata.addEventListener("click", async () => {
         const values = { designId: design.design_id };
         card.querySelectorAll("[data-meta]").forEach((field) => { values[field.dataset.meta] = field.value.trim(); });
@@ -361,6 +460,7 @@
         }
         saveMetadata.disabled = false;
       });
+
       fabricSelect.addEventListener("change", async () => {
         const fabricType = fabricSelect.value;
         fabricSelect.disabled = true;
@@ -400,6 +500,7 @@
         }
         fabricSelect.disabled = false;
       });
+
       btn.addEventListener("click", async () => {
         const raw = input.value.trim();
         const price = raw === "" ? null : Number(raw);
@@ -435,6 +536,7 @@
         }
         btn.disabled = false;
       });
+
       visibility.addEventListener("click", async () => {
         const nextActive = !Boolean(design.active);
         visibility.disabled = true;
@@ -454,14 +556,48 @@
           visibility.disabled = false;
         }
       });
+
+      toggleUpcoming.addEventListener("click", async () => {
+        const nextUpcoming = design.is_upcoming ? 0 : 1;
+        toggleUpcoming.disabled = true;
+        msg.textContent = nextUpcoming ? "Moving to Upcoming…" : "Moving to Ready…";
+        try {
+          const response = await fetch(MANAGE_API, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-upload-key": keyInput.value.trim() },
+            body: JSON.stringify({ designId: design.design_id, is_upcoming: nextUpcoming }),
+          });
+          const result = await response.json();
+          if (!response.ok || !result.ok) throw new Error(result.error || "Update failed");
+          design.is_upcoming = nextUpcoming;
+          render();
+        } catch (error) {
+          msg.textContent = error.message || "Error — try again";
+          toggleUpcoming.disabled = false;
+        }
+      });
     });
+
     updateStats();
   }
 
   function updateStats() {
-    statTotal.textContent = designs.length;
-    statDone.textContent = designs.filter((design) => design.price != null).length;
-    statReady.textContent = designs.filter(isAgentReady).length;
+    const readyDesigns = designs.filter((d) => !d.is_upcoming);
+    const upcomingDesigns = designs.filter((d) => !!d.is_upcoming);
+
+    countReady.textContent = readyDesigns.length;
+    countUpcoming.textContent = upcomingDesigns.length;
+    countAll.textContent = designs.length;
+
+    const filtered = designs.filter((d) => {
+      if (currentFilter === 'ready') return !d.is_upcoming;
+      if (currentFilter === 'upcoming') return !!d.is_upcoming;
+      return true;
+    });
+
+    statShowing.textContent = filtered.length;
+    statDone.textContent = filtered.filter((d) => d.price != null).length;
+    statReady.textContent = filtered.filter(isAgentReady).length;
   }
 
   async function init() {
