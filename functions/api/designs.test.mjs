@@ -122,3 +122,30 @@ test('rejects invalid or traversal image keys', async () => {
     assert.equal(res.status, 400);
   }
 });
+
+test('isolates Gota Pati designs into gotapati=1 sub-catalog and excludes from default/upcoming', async () => {
+  const queries = [];
+  const env = {
+    CATALOG_DB: {
+      prepare(sql) {
+        queries.push(sql);
+        return {
+          async all() {
+            return { results: [] };
+          },
+        };
+      },
+    },
+  };
+
+  await onRequest({ request: new Request('https://chandni-catalog.pages.dev/api/designs?format=pages'), env });
+  assert.match(queries[0], /COALESCE\(d\.is_upcoming, 0\) = 0/);
+  assert.match(queries[0], /COALESCE\(d\.is_gotapati, 0\) = 0/);
+
+  await onRequest({ request: new Request('https://chandni-catalog.pages.dev/api/designs?format=pages&gotapati=1'), env });
+  assert.match(queries[2], /COALESCE\(d\.is_gotapati, 0\) = 1/);
+
+  await onRequest({ request: new Request('https://chandni-catalog.pages.dev/api/designs?format=pages&upcoming=1'), env });
+  assert.match(queries[4], /COALESCE\(d\.is_upcoming, 0\) = 1/);
+  assert.match(queries[4], /COALESCE\(d\.is_gotapati, 0\) = 0/);
+});

@@ -34,6 +34,7 @@ export async function onRequestGet({ request, env }) {
   const { results } = await env.CATALOG_DB.prepare(
     `SELECT d.design_id, d.name, d.sort_order, d.created_at, d.active,
             COALESCE(d.is_upcoming, 0) AS is_upcoming,
+            COALESCE(d.is_gotapati, 0) AS is_gotapati,
             COALESCE(p_name.price, p_id.price) AS price,
             m.title, m.fabric_type, m.pattern, m.colors, m.use_cases,
             m.composition, m.width_cm, m.moq_meters, m.availability,
@@ -71,8 +72,14 @@ export async function onRequestPost({ request, env }) {
     bindings.push(isUpcoming);
   }
 
+  if (body?.is_gotapati !== undefined) {
+    const isGotapati = body.is_gotapati === true || body.is_gotapati === 1 || body.is_gotapati === "1" ? 1 : 0;
+    updates.push("is_gotapati = ?");
+    bindings.push(isGotapati);
+  }
+
   if (updates.length === 0) {
-    return json({ error: "No fields to update (active or is_upcoming required)" }, 400);
+    return json({ error: "No fields to update (active, is_upcoming, or is_gotapati required)" }, 400);
   }
 
   bindings.push(designId);

@@ -58,9 +58,11 @@ export async function onRequestPost({ request, env }) {
   const ext = file.name.split(".").pop().toLowerCase() === "webp" ? "webp" : "jpg";
   const name = file.name.replace(/\.[^.]+$/, "").slice(0, 80); // filename stem for display
 
-  // Upcoming toggle: status quo is ready designs (is_upcoming = 0)
+  // Upcoming / Gota Pati sub-catalog toggles: status quo is ready designs (both 0)
+  const gotapatiVal = String(form.get("is_gotapati") || form.get("gotapati") || "").toLowerCase();
+  const isGotapati = gotapatiVal === "1" || gotapatiVal === "true" || gotapatiVal === "on" ? 1 : 0;
   const upcomingVal = String(form.get("is_upcoming") || form.get("upcoming") || "").toLowerCase();
-  const isUpcoming = upcomingVal === "1" || upcomingVal === "true" || upcomingVal === "on" ? 1 : 0;
+  const isUpcoming = !isGotapati && (upcomingVal === "1" || upcomingVal === "true" || upcomingVal === "on") ? 1 : 0;
 
   // Prevent duplicate uploads by normalized name or design_id reuse
   const normalized = name.toLowerCase();
@@ -83,11 +85,11 @@ export async function onRequestPost({ request, env }) {
 
     // 2. Assign the highest order so new uploads appear first in the catalog.
     await env.CATALOG_DB.prepare(
-      "INSERT INTO designs (design_id, name, sort_order, is_upcoming) VALUES (?, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM designs), ?)"
-    ).bind(designId, name, isUpcoming).run();
+      "INSERT INTO designs (design_id, name, sort_order, is_upcoming, is_gotapati) VALUES (?, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM designs), ?, ?)"
+    ).bind(designId, name, isUpcoming, isGotapati).run();
 
     const created = await env.CATALOG_DB.prepare(
-      "SELECT design_id, name, sort_order, created_at, active, is_upcoming FROM designs WHERE design_id = ?"
+      "SELECT design_id, name, sort_order, created_at, active, is_upcoming, is_gotapati FROM designs WHERE design_id = ?"
     ).bind(designId).first();
 
     return json({ ok: true, design: created, url: `/designs/original/${designId}.${ext}` });

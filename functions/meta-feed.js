@@ -19,6 +19,7 @@ export async function onRequestGet({ env }) {
          LEFT JOIN prices p_id ON p_id.item_id = d.design_id
         WHERE d.active = 1
           AND COALESCE(d.is_upcoming, 0) = 0
+          AND COALESCE(d.is_gotapati, 0) = 0
           AND COALESCE(p_name.price, p_id.price) > 0
         ORDER BY d.sort_order DESC, d.created_at DESC`
     ).all();

@@ -61,7 +61,8 @@ CREATE TABLE IF NOT EXISTS designs (
   sort_order  INTEGER NOT NULL DEFAULT 0,-- grid order (highest first)
   created_at  TEXT NOT NULL DEFAULT (datetime('now')),
   active      INTEGER NOT NULL DEFAULT 1, -- 0 = hidden (soft delete)
-  is_upcoming INTEGER NOT NULL DEFAULT 0  -- 1 = upcoming designs, 0 = ready designs (status quo)
+  is_upcoming INTEGER NOT NULL DEFAULT 0, -- 1 = upcoming designs, 0 = ready designs (status quo)
+  is_gotapati INTEGER NOT NULL DEFAULT 0  -- 1 = Gota Pati sub-catalog only, 0 = not in Gota Pati
 );
 
 -- Human-verified sales facts. Prices remain in the separate prices table.

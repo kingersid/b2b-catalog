@@ -275,6 +275,7 @@
     <a class="pill" href="price-catalog.html">← Price catalog</a>
     <a class="pill" href="index.html">Full catalog</a>
     <a class="pill" href="upcoming.html">Upcoming catalog</a>
+    <a class="pill" href="gota-pati.html">Gota Pati catalog</a>
     <a class="pill" href="upload.html">Upload ＋</a>
   </div>
   <div class="key-wrap">
@@ -289,6 +290,7 @@
 <div class="filter-bar">
   <button type="button" class="filter-pill active" id="filter-ready">Ready Designs (<span id="count-ready">0</span>)</button>
   <button type="button" class="filter-pill" id="filter-upcoming">Upcoming Designs (<span id="count-upcoming">0</span>)</button>
+  <button type="button" class="filter-pill" id="filter-gotapati">Gota Pati (<span id="count-gotapati">0</span>)</button>
   <button type="button" class="filter-pill" id="filter-all">All (<span id="count-all">0</span>)</button>
 </div>
 
@@ -313,6 +315,7 @@
   const statReady = document.getElementById("stat-ready");
   const countReady = document.getElementById("count-ready");
   const countUpcoming = document.getElementById("count-upcoming");
+  const countGotapati = document.getElementById("count-gotapati");
   const countAll = document.getElementById("count-all");
   const keyInput = document.getElementById("key");
 
@@ -320,12 +323,14 @@
 
   document.getElementById("filter-ready").onclick = () => setFilter('ready');
   document.getElementById("filter-upcoming").onclick = () => setFilter('upcoming');
+  document.getElementById("filter-gotapati").onclick = () => setFilter('gotapati');
   document.getElementById("filter-all").onclick = () => setFilter('all');
 
   function setFilter(filter) {
     currentFilter = filter;
     document.getElementById("filter-ready").className = "filter-pill" + (filter === 'ready' ? " active" : "");
     document.getElementById("filter-upcoming").className = "filter-pill" + (filter === 'upcoming' ? " active upcoming-active" : "");
+    document.getElementById("filter-gotapati").className = "filter-pill" + (filter === 'gotapati' ? " active upcoming-active" : "");
     document.getElementById("filter-all").className = "filter-pill" + (filter === 'all' ? " active" : "");
     render();
   }
@@ -365,8 +370,9 @@
     
     // Filter according to selected tab (default is ready)
     const filtered = designs.filter((d) => {
-      if (currentFilter === 'ready') return !d.is_upcoming;
-      if (currentFilter === 'upcoming') return !!d.is_upcoming;
+      if (currentFilter === 'ready') return !d.is_upcoming && !d.is_gotapati;
+      if (currentFilter === 'upcoming') return !!d.is_upcoming && !d.is_gotapati;
+      if (currentFilter === 'gotapati') return !!d.is_gotapati;
       return true; // 'all'
     });
 
@@ -377,13 +383,14 @@
       const p = design.price;
       if (p != null) done++;
       const isUp = Boolean(design.is_upcoming);
+      const isGp = Boolean(design.is_gotapati);
 
       const card = document.createElement("div");
       card.className = "card" + (design.active ? "" : " hidden-design");
       card.innerHTML =
         '<div class="thumb">' +
           '<span class="idx">#' + (i + 1) + '</span>' +
-          (isUp ? '<span class="upcoming-badge">UPCOMING</span>' : '') +
+          (isGp ? '<span class="upcoming-badge">GOTA PATI</span>' : (isUp ? '<span class="upcoming-badge">UPCOMING</span>' : '')) +
           '<img src="' + ORIGIN + '/api/designs?img=' + encodeURIComponent('designs/original/' + design.design_id + '.jpg') + '" alt="" loading="lazy" decoding="async">' +
         '</div>' +
         '<div class="body">' +
@@ -402,6 +409,7 @@
           '<div class="manage-row">' +
             '<button type="button" class="visibility ' + (design.active ? '' : 'restore') + '">' + (design.active ? 'Hide' : 'Restore') + '</button>' +
             '<button type="button" class="toggle-upcoming-btn">' + (isUp ? 'Move to Ready' : 'Move to Upcoming') + '</button>' +
+            '<button type="button" class="toggle-gotapati-btn toggle-upcoming-btn">' + (isGp ? 'Move to Ready' : 'Move to Gota Pati') + '</button>' +
           '</div>' +
           '<details class="metadata"><summary>Sales details · <span class="ready-tag ' + (isAgentReady(design) ? '' : 'incomplete') + '">' + (isAgentReady(design) ? 'Agent ready' : 'Needs details') + '</span></summary>' +
             '<div class="metadata-grid">' + metadataFields.map(([field, label]) =>
@@ -421,6 +429,7 @@
       const msg = card.querySelector(".saved");
       const visibility = card.querySelector(".visibility");
       const toggleUpcoming = card.querySelector(".toggle-upcoming-btn");
+      const toggleGotapati = card.querySelector(".toggle-gotapati-btn");
       const saveMetadata = card.querySelector(".save-metadata");
       const metadataDetails = card.querySelector(".metadata");
       const metadataFeedback = card.querySelector(".metadata-feedback");
@@ -565,15 +574,37 @@
           const response = await fetch(MANAGE_API, {
             method: "POST",
             headers: { "content-type": "application/json", "x-upload-key": keyInput.value.trim() },
-            body: JSON.stringify({ designId: design.design_id, is_upcoming: nextUpcoming }),
+            body: JSON.stringify({ designId: design.design_id, is_upcoming: nextUpcoming, is_gotapati: 0 }),
           });
           const result = await response.json();
           if (!response.ok || !result.ok) throw new Error(result.error || "Update failed");
           design.is_upcoming = nextUpcoming;
+          design.is_gotapati = 0;
           render();
         } catch (error) {
           msg.textContent = error.message || "Error — try again";
           toggleUpcoming.disabled = false;
+        }
+      });
+
+      toggleGotapati.addEventListener("click", async () => {
+        const nextGp = design.is_gotapati ? 0 : 1;
+        toggleGotapati.disabled = true;
+        msg.textContent = nextGp ? "Moving to Gota Pati…" : "Moving to Ready…";
+        try {
+          const response = await fetch(MANAGE_API, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-upload-key": keyInput.value.trim() },
+            body: JSON.stringify({ designId: design.design_id, is_gotapati: nextGp, is_upcoming: 0 }),
+          });
+          const result = await response.json();
+          if (!response.ok || !result.ok) throw new Error(result.error || "Update failed");
+          design.is_gotapati = nextGp;
+          design.is_upcoming = 0;
+          render();
+        } catch (error) {
+          msg.textContent = error.message || "Error — try again";
+          toggleGotapati.disabled = false;
         }
       });
     });
@@ -582,16 +613,19 @@
   }
 
   function updateStats() {
-    const readyDesigns = designs.filter((d) => !d.is_upcoming);
-    const upcomingDesigns = designs.filter((d) => !!d.is_upcoming);
+    const readyDesigns = designs.filter((d) => !d.is_upcoming && !d.is_gotapati);
+    const upcomingDesigns = designs.filter((d) => !!d.is_upcoming && !d.is_gotapati);
+    const gotapatiDesigns = designs.filter((d) => !!d.is_gotapati);
 
     countReady.textContent = readyDesigns.length;
     countUpcoming.textContent = upcomingDesigns.length;
+    countGotapati.textContent = gotapatiDesigns.length;
     countAll.textContent = designs.length;
 
     const filtered = designs.filter((d) => {
-      if (currentFilter === 'ready') return !d.is_upcoming;
-      if (currentFilter === 'upcoming') return !!d.is_upcoming;
+      if (currentFilter === 'ready') return !d.is_upcoming && !d.is_gotapati;
+      if (currentFilter === 'upcoming') return !!d.is_upcoming && !d.is_gotapati;
+      if (currentFilter === 'gotapati') return !!d.is_gotapati;
       return true;
     });
 

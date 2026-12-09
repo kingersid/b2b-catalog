@@ -79,6 +79,7 @@
 <div class="toggle-wrap">
   <button type="button" class="toggle-btn active" id="btn-ready">Ready Designs (Default)</button>
   <button type="button" class="toggle-btn" id="btn-upcoming">Upcoming Designs</button>
+  <button type="button" class="toggle-btn" id="btn-gotapati">Gota Pati (/gotapati)</button>
 </div>
 
 <label for="files">Photos (portrait only)</label>
@@ -97,16 +98,24 @@ const $ = (id) => document.getElementById(id);
 $("key").value = localStorage.getItem("uploadKey") || "";
 $("key").addEventListener("change", () => localStorage.setItem("uploadKey", $("key").value));
 
-let isUpcoming = false;
+let dest = "ready";
 $("btn-ready").onclick = () => {
-  isUpcoming = false;
+  dest = "ready";
   $("btn-ready").classList.add("active");
   $("btn-upcoming").classList.remove("active", "is-upcoming");
+  $("btn-gotapati").classList.remove("active", "is-upcoming");
 };
 $("btn-upcoming").onclick = () => {
-  isUpcoming = true;
+  dest = "upcoming";
   $("btn-upcoming").classList.add("active", "is-upcoming");
   $("btn-ready").classList.remove("active");
+  $("btn-gotapati").classList.remove("active", "is-upcoming");
+};
+$("btn-gotapati").onclick = () => {
+  dest = "gotapati";
+  $("btn-gotapati").classList.add("active", "is-upcoming");
+  $("btn-ready").classList.remove("active");
+  $("btn-upcoming").classList.remove("active", "is-upcoming");
 };
 
 let picked = []; // { name, blob, previewUrl }
@@ -156,11 +165,13 @@ function showGrid() {
   const btn = $("go");
   if (picked.length) {
     btn.style.display = "block";
-    btn.textContent = "⬆ Upload " + picked.length + (isUpcoming ? " Upcoming" : "") + " design" + (picked.length > 1 ? "s" : "");
+    const label = dest === "upcoming" ? " Upcoming" : dest === "gotapati" ? " Gota Pati" : "";
+    btn.textContent = "⬆ Upload " + picked.length + label + " design" + (picked.length > 1 ? "s" : "");
   } else {
     btn.style.display = "none";
   }
-  $("status").textContent = picked.length ? ("Ready to upload to " + (isUpcoming ? "Upcoming Designs (/upcoming)" : "Ready Designs") + ".") : "";
+  const destText = dest === "upcoming" ? "Upcoming Designs (/upcoming)" : dest === "gotapati" ? "Gota Pati (/gotapati)" : "Ready Designs";
+  $("status").textContent = picked.length ? ("Ready to upload to " + destText + ".") : "";
 }
 
 $("go").onclick = async () => {
@@ -179,7 +190,8 @@ $("go").onclick = async () => {
     form.append("key", key);
     // The optimized blob is JPEG, so give the server a matching filename.
     form.append("design", p.blob, p.name.replace(/\.[^.]+$/, "") + ".jpg");
-    form.append("is_upcoming", isUpcoming ? "1" : "0");
+    form.append("is_upcoming", dest === "upcoming" ? "1" : "0");
+    form.append("is_gotapati", dest === "gotapati" ? "1" : "0");
 
     try {
       const resp = await fetch(API, { method: "POST", body: form });
@@ -192,9 +204,11 @@ $("go").onclick = async () => {
     }
   }
 
+  const doneLabel = dest === "upcoming" ? " upcoming" : dest === "gotapati" ? " Gota Pati" : "";
+  const doneWhere = dest === "upcoming" ? "the Upcoming Catalog (/upcoming)" : dest === "gotapati" ? "the Gota Pati Catalog (/gotapati)" : "the main catalog";
   status(
-    "✅ Uploaded " + picked.length + (isUpcoming ? " upcoming" : "") + " design" + (picked.length > 1 ? "s" : "") +
-    "!\n\nLive in " + (isUpcoming ? "the Upcoming Catalog (/upcoming)" : "the main catalog") + " in about 2 seconds.",
+    "✅ Uploaded " + picked.length + doneLabel + " design" + (picked.length > 1 ? "s" : "") +
+    "!\n\nLive in " + doneWhere + " in about 2 seconds.",
     false
   );
   picked = [];

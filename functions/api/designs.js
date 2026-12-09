@@ -131,15 +131,22 @@ export async function onRequest({ request, env }) {
     // Highest order first; uploads receive a new maximum to stay at the top.
     const fabricParam = (url.searchParams.get("fabric") || "").trim().toLowerCase();
     const upcomingParam = (url.searchParams.get("upcoming") || "").trim().toLowerCase();
+    const gotapatiParam = (url.searchParams.get("gotapati") || "").trim().toLowerCase();
 
-    let query = "SELECT d.design_id, d.name, d.sort_order, d.created_at, d.active, COALESCE(d.is_upcoming, 0) AS is_upcoming, COALESCE(m.fabric_type, '') AS fabric_type FROM designs d LEFT JOIN design_metadata m ON m.design_id = d.design_id WHERE d.active = 1";
+    let query = "SELECT d.design_id, d.name, d.sort_order, d.created_at, d.active, COALESCE(d.is_upcoming, 0) AS is_upcoming, COALESCE(d.is_gotapati, 0) AS is_gotapati, COALESCE(m.fabric_type, '') AS fabric_type FROM designs d LEFT JOIN design_metadata m ON m.design_id = d.design_id WHERE d.active = 1";
     let params = [];
 
-    if (upcomingParam === "1" || upcomingParam === "true") {
-      query += " AND COALESCE(d.is_upcoming, 0) = 1";
-    } else if (upcomingParam !== "all") {
-      // By default: status quo (ready designs only)
-      query += " AND COALESCE(d.is_upcoming, 0) = 0";
+    if (gotapatiParam === "1" || gotapatiParam === "true") {
+      query += " AND COALESCE(d.is_gotapati, 0) = 1";
+    } else if (upcomingParam === "1" || upcomingParam === "true") {
+      query += " AND COALESCE(d.is_upcoming, 0) = 1 AND COALESCE(d.is_gotapati, 0) = 0";
+    } else {
+      if (upcomingParam !== "all") {
+        query += " AND COALESCE(d.is_upcoming, 0) = 0";
+      }
+      if (gotapatiParam !== "all") {
+        query += " AND COALESCE(d.is_gotapati, 0) = 0";
+      }
     }
 
     query += " ORDER BY d.sort_order DESC, d.created_at DESC";
@@ -197,6 +204,7 @@ export async function onRequest({ request, env }) {
         name: r.name,
         sort_order: r.sort_order,
         is_upcoming: r.is_upcoming || 0,
+        is_gotapati: r.is_gotapati || 0,
         fabric_type: r.fabric_type || "",
         rate: rateFor(r),
         url: `${origin}/api/designs?img=designs/original/${r.design_id}.jpg`,

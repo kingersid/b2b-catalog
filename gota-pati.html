@@ -996,7 +996,7 @@ src="https://www.facebook.com/tr?id=1373300634665128&ev=PageView&noscript=1"/></
   async function loadDesigns() {
     try {
       const origin = location.protocol === "file:" ? "https://chandni-catalog.pages.dev" : location.origin;
-      const resp = await fetch(`${origin}/api/designs?format=pages&limit=500&fabric=gota+pati`);
+      const resp = await fetch(`${origin}/api/designs?format=pages&limit=500&gotapati=1`);
       const data = await resp.json();
       const designs = data.designs || [];
       allFiles = designs.map((d) => d.name || d.design_id).filter(Boolean);
