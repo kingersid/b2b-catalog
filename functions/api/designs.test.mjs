@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { onRequest } from './designs.js';
+
+function makeBucket(objects = {}) {
+  return {
+    async get(key) {
+      if (!Object.prototype.hasOwnProperty.call(objects, key)) return null;
+      const entry = objects[key];
+      return {
+        body: entry.body,
+        writeHttpMetadata(headers) {
+          if (entry.contentType) headers.set('content-type', entry.contentType);
+        },
+      };
+    },
+  };
+}
+
+test('production never self-fetches on missing R2 image (prevents CPU limit loop)', async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls++;
+    return new Response('should not be called', { status: 500 });
+  };
+
+  try {
+    const env = { DESIGNS_BUCKET: makeBucket({}) };
+    const request = new Request('https://chandni-catalog.pages.dev/api/designs?img=designs/mid/missing.webp');
+    const res = await onRequest({ request, env });
+    assert.equal(res.status, 404);
+    assert.equal(fetchCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('missing midUrl and webpUrl fall back to original R2 upload without 404 or fetch', async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls++;
+    return new Response('unexpected fetch', { status: 500 });
+  };
+
+  try {
+    const env = {
+      DESIGNS_BUCKET: makeBucket({
+        'designs/original/abc-123.jpg': { body: 'jpg-bytes', contentType: 'image/jpeg' },
+        'designs/original/only-webp.webp': { body: 'webp-bytes', contentType: 'image/webp' },
+      }),
+    };
+
+    for (const key of ['designs/mid/abc-123.webp', 'designs/webp/abc-123.webp']) {
+      const res = await onRequest({
+        request: new Request('https://chandni-catalog.pages.dev/api/designs?img=' + encodeURIComponent(key)),
+        env,
+      });
+      assert.equal(res.status, 200);
+      assert.equal(await res.text(), 'jpg-bytes');
+      assert.equal(res.headers.get('content-type'), 'image/jpeg');
+      assert.equal(res.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    }
+
+    const webpFallback = await onRequest({
+      request: new Request('https://chandni-catalog.pages.dev/api/designs?img=' + encodeURIComponent('designs/mid/only-webp.webp')),
+      env,
+    });
+    assert.equal(webpFallback.status, 200);
+    assert.equal(await webpFallback.text(), 'webp-bytes');
+    assert.equal(webpFallback.headers.get('content-type'), 'image/webp');
+
+    const origFallback = await onRequest({
+      request: new Request('https://chandni-catalog.pages.dev/api/designs?img=' + encodeURIComponent('designs/original/only-webp.jpg')),
+      env,
+    });
+    assert.equal(origFallback.status, 200);
+    assert.equal(await origFallback.text(), 'webp-bytes');
+
+    assert.equal(fetchCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('localhost proxies missing R2 images once and blocks loop header', async () => {
+  const originalFetch = globalThis.fetch;
+  const fetchUrls = [];
+  globalThis.fetch = async (url, init) => {
+    fetchUrls.push({ url, proxyHeader: init?.headers?.['x-local-proxy'] });
+    return new Response('remote-bytes', { status: 200, headers: { 'content-type': 'image/jpeg' } });
+  };
+
+  try {
+    const env = { DESIGNS_BUCKET: makeBucket({}) };
+    const localReq = new Request('http://localhost:8788/api/designs?img=designs/original/abc.jpg');
+    const res = await onRequest({ request: localReq, env });
+    assert.equal(res.status, 200);
+    assert.equal(await res.text(), 'remote-bytes');
+    assert.equal(fetchUrls.length, 1);
+    assert.equal(fetchUrls[0].proxyHeader, '1');
+
+    const loopedReq = new Request('http://localhost:8788/api/designs?img=designs/original/abc.jpg', {
+      headers: { 'x-local-proxy': '1' },
+    });
+    const loopedRes = await onRequest({ request: loopedReq, env });
+    assert.equal(loopedRes.status, 404);
+    assert.equal(fetchUrls.length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('rejects invalid or traversal image keys', async () => {
+  const env = { DESIGNS_BUCKET: makeBucket({}) };
+  for (const badKey of ['etc/passwd', 'designs/../secret.jpg']) {
+    const res = await onRequest({
+      request: new Request('https://chandni-catalog.pages.dev/api/designs?img=' + encodeURIComponent(badKey)),
+      env,
+    });
+    assert.equal(res.status, 400);
+  }
+});

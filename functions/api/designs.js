@@ -34,6 +34,34 @@ async function deleteDesign(env, designId) {
   return { ok: true, designId, deleted: "soft" };
 }
 
+// Look up an image in R2, falling back from missing derived sizes (mid/webp)
+// to the original upload so clients never hit unnecessary 404s.
+async function resolveR2Image(bucket, imgKey) {
+  const direct = await bucket.get(imgKey);
+  if (direct) return { object: direct, key: imgKey };
+
+  const derivedMatch = imgKey.match(/^designs\/(?:mid|webp)\/(.+)\.webp$/i);
+  if (derivedMatch) {
+    const id = derivedMatch[1];
+    for (const candidate of [`designs/original/${id}.jpg`, `designs/original/${id}.webp`]) {
+      const fallback = await bucket.get(candidate);
+      if (fallback) return { object: fallback, key: candidate };
+    }
+    return null;
+  }
+
+  const origJpgMatch = imgKey.match(/^designs\/original\/(.+)\.jpg$/i);
+  if (origJpgMatch) {
+    const candidate = `designs/original/${origJpgMatch[1]}.webp`;
+    const fallback = await bucket.get(candidate);
+    if (fallback) return { object: fallback, key: candidate };
+  }
+
+  return null;
+}
+
+const isLocalHost = (hostname) => hostname === "localhost" || hostname === "127.0.0.1";
+
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
@@ -67,27 +95,37 @@ export async function onRequest({ request, env }) {
   }
 
   try {
-    // Image proxy mode: serve raw bytes from R2
+    // Image proxy mode: serve raw bytes from R2 (with derived -> original fallback)
     if (imgKey) {
       const validPrefix = "designs/";
-      if (!imgKey.startsWith(validPrefix)) {
+      if (!imgKey.startsWith(validPrefix) || imgKey.includes("..")) {
         return new Response("Invalid key", { status: 400 });
       }
-      let object = await env.DESIGNS_BUCKET.get(imgKey);
-      // Fallback: proxy from production when local R2 is empty
-      if (!object) {
-        try {
-          const remote = await fetch("https://chandni-catalog.pages.dev/api/designs?img=" + encodeURIComponent(imgKey));
-          if (remote.ok) return remote;
-        } catch (_) { /* fall through to 404 */ }
+      const resolved = await resolveR2Image(env.DESIGNS_BUCKET, imgKey);
+      // Fallback: proxy from production ONLY when running on localhost and local R2 is empty
+      if (!resolved) {
+        if (isLocalHost(url.hostname) && request.headers.get("x-local-proxy") !== "1") {
+          try {
+            const remote = await fetch(
+              "https://chandni-catalog.pages.dev/api/designs?img=" + encodeURIComponent(imgKey),
+              { headers: { "x-local-proxy": "1" } }
+            );
+            if (remote.ok) return remote;
+          } catch (_) { /* fall through to 404 */ }
+        }
         return new Response("Not found", { status: 404 });
       }
 
       const headers = new Headers();
-      object.writeHttpMetadata(headers);
+      if (typeof resolved.object.writeHttpMetadata === "function") {
+        resolved.object.writeHttpMetadata(headers);
+      }
+      if (!headers.has("content-type")) {
+        headers.set("content-type", resolved.key.toLowerCase().endsWith(".webp") ? "image/webp" : "image/jpeg");
+      }
       headers.set("cache-control", "public, max-age=31536000, immutable");
       headers.set("access-control-allow-origin", "*");
-      return new Response(object.body, { headers });
+      return new Response(resolved.object.body, { headers });
     }
 
     // Highest order first; uploads receive a new maximum to stay at the top.

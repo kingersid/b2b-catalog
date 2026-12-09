@@ -28,6 +28,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Run API regression tests
+        run: npm test
+
       - name: Stage public site files
         run: node scripts/stage-pages.mjs
 
