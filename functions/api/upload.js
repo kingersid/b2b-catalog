@@ -47,6 +47,15 @@ export async function onRequestPost({ request, env }) {
 
   const file = form.get("design");
   if (!(file instanceof File)) return json({ error: "Missing design file" }, 400);
+  const preview = form.get("preview");
+  const previewWidth = Number(form.get("preview_width"));
+  const previewHeight = Number(form.get("preview_height"));
+  if (!(preview instanceof File) || !/^image\/jpe?g$/i.test(preview.type)) {
+    return json({ error: "Missing JPEG preview image" }, 400);
+  }
+  if (!Number.isInteger(previewWidth) || !Number.isInteger(previewHeight) || previewWidth < 300 || previewWidth / previewHeight > 4 || previewHeight < 1) {
+    return json({ error: "Invalid preview dimensions" }, 400);
+  }
 
   // Only accept JPEG/WEBP (the client produces these)
   if (!/\.(jpg|jpeg|webp)$/i.test(file.name)) {
@@ -75,12 +84,20 @@ export async function onRequestPost({ request, env }) {
 
   try {
     const bytes = await file.arrayBuffer();
+    const previewBytes = await preview.arrayBuffer();
+    if (previewBytes.byteLength > 600 * 1024) return json({ error: "Preview must be under 600 KB" }, 400);
 
     // 1. Put image to R2 (original + derived sizes remain a client concern;
     //    for now we store the original — catalog renders via this object).
     const r2Key = `designs/original/${designId}.${ext}`;
     await env.DESIGNS_BUCKET.put(r2Key, bytes, {
       httpMetadata: { contentType: ext === "webp" ? "image/webp" : "image/jpeg" },
+    });
+
+    // The browser sends a 600px-wide JPEG thumbnail sized for social crawlers.
+    await env.DESIGNS_BUCKET.put(`designs/preview/${designId}.jpg`, previewBytes, {
+      httpMetadata: { contentType: "image/jpeg" },
+      customMetadata: { width: String(previewWidth), height: String(previewHeight) },
     });
 
     // 2. Assign the highest order so new uploads appear first in the catalog.
@@ -92,7 +109,7 @@ export async function onRequestPost({ request, env }) {
       "SELECT design_id, name, sort_order, created_at, active, is_upcoming, is_gotapati FROM designs WHERE design_id = ?"
     ).bind(designId).first();
 
-    return json({ ok: true, design: created, url: `/designs/original/${designId}.${ext}` });
+    return json({ ok: true, design: created, url: `/designs/original/${designId}.${ext}`, previewUrl: `/designs/preview/${designId}.jpg` });
   } catch (e) {
     return json({ error: e.message }, 500);
   }

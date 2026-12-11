@@ -3,11 +3,12 @@
   "private": true,
   "scripts": {
     "add:gphotos": "node scripts/add-from-gphotos.mjs",
+    "backfill:whatsapp-previews": "node scripts/backfill-whatsapp-previews.mjs",
     "check:portrait": "node scripts/check-portrait.mjs",
     "dev": "npx wrangler pages dev . --d1 CATALOG_DB=chandni-catalog",
     "deploy": "node scripts/check-portrait.mjs && node scripts/stage-pages.mjs && npx wrangler pages deploy .pages-dist --project-name=chandni-catalog",
     "deploy:prod": "npm run deploy",
-    "test": "node --test functions/api/designs.test.mjs functions/api/product-metadata.test.mjs"
+    "test": "node --test functions/api/*.test.mjs functions/*.test.mjs"
   },
   "dependencies": {
     "sharp": "^0.35.3"

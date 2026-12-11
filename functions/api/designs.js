@@ -34,15 +34,16 @@ async function deleteDesign(env, designId) {
   return { ok: true, designId, deleted: "soft" };
 }
 
-// Look up an image in R2, falling back from missing derived sizes (mid/webp)
+// Look up an image in R2, falling back from missing derived sizes (preview/mid/webp)
 // to the original upload so clients never hit unnecessary 404s.
 async function resolveR2Image(bucket, imgKey) {
   const direct = await bucket.get(imgKey);
   if (direct) return { object: direct, key: imgKey };
 
+  const previewMatch = imgKey.match(/^designs\/preview\/(.+)\.jpg$/i);
   const derivedMatch = imgKey.match(/^designs\/(?:mid|webp)\/(.+)\.webp$/i);
-  if (derivedMatch) {
-    const id = derivedMatch[1];
+  if (previewMatch || derivedMatch) {
+    const id = (previewMatch || derivedMatch)[1];
     for (const candidate of [`designs/original/${id}.jpg`, `designs/original/${id}.webp`]) {
       const fallback = await bucket.get(candidate);
       if (fallback) return { object: fallback, key: candidate };
@@ -188,6 +189,7 @@ export async function onRequest({ request, env }) {
         url: `${origin}/api/designs?img=designs/original/${r.design_id}.jpg`,
         midUrl: `${origin}/api/designs?img=designs/mid/${r.design_id}.webp`,
         webpUrl: `${origin}/api/designs?img=designs/webp/${r.design_id}.webp`,
+        previewUrl: `${origin}/api/designs?img=designs/preview/${r.design_id}.jpg`,
       }));
       return json({ designs, page, limit, total, totalPages: Math.ceil(total / limit) });
     }
@@ -210,6 +212,7 @@ export async function onRequest({ request, env }) {
         url: `${origin}/api/designs?img=designs/original/${r.design_id}.jpg`,
         midUrl: `${origin}/api/designs?img=designs/mid/${r.design_id}.webp`,
         webpUrl: `${origin}/api/designs?img=designs/webp/${r.design_id}.webp`,
+        previewUrl: `${origin}/api/designs?img=designs/preview/${r.design_id}.jpg`,
       }));
       return json({ designs, page, limit, total, totalPages: Math.ceil(total / limit) });
     }
