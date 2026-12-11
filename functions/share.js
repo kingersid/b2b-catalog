@@ -2,6 +2,23 @@
 // Renders the share page with OG meta tags set in the HTML (not via JS),
 // so WhatsApp/social crawlers can read them for preview cards.
 
+function jpegDimensions(bytes) {
+  const view = new DataView(bytes);
+  let offset = 2;
+  while (offset + 4 <= bytes.byteLength) {
+    if (view.getUint8(offset) !== 0xff) { offset++; continue; }
+    const marker = view.getUint8(offset + 1);
+    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7)) { offset += 2; continue; }
+    const length = view.getUint16(offset + 2);
+    if (length < 2 || offset + 2 + length > bytes.byteLength) break;
+    if ([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)) {
+      return { height: view.getUint16(offset + 5), width: view.getUint16(offset + 7) };
+    }
+    offset += 2 + length;
+  }
+  return null;
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -31,9 +48,19 @@ export async function onRequest(context) {
     }
 
     const stem = (f) => f.replace(/\.[^.]+$/, "");
-    const imgUrl = (f) => origin + "/api/designs?img=" + encodeURIComponent("designs/original/" + f);
+    // Preview images are generated at 600x900; mirror those dimensions in OG tags.
+    const imgUrl = (f) => origin + "/api/designs?img=" + encodeURIComponent("designs/preview/" + stem(f) + ".jpg");
 
     const imageUrl = file ? imgUrl(file) : origin + "/landing.webp";
+    let imageWidth = 600;
+    let imageHeight = 900;
+    if (file && env.DESIGNS_BUCKET?.get) {
+      const preview = await env.DESIGNS_BUCKET.get(`designs/preview/${stem(file)}.jpg`);
+      if (preview) {
+        const dimensions = jpegDimensions(await preview.arrayBuffer());
+        if (dimensions) ({ width: imageWidth, height: imageHeight } = dimensions);
+      }
+    }
     const title = file ? `Design #${designNum} — Chandni Silk Mills` : "Chandni Silk Mills";
     const description = file
       ? `Design #${designNum} of ${total} from Chandni Silk Mills catalog. Book a video call to discuss.`
@@ -54,8 +81,8 @@ export async function onRequest(context) {
 <meta property="og:title" content="${title}" />
 <meta property="og:description" content="${description}" />
 <meta property="og:image" content="${imageUrl}" />
-<meta property="og:image:width" content="600" />
-<meta property="og:image:height" content="800" />
+<meta property="og:image:width" content="${imageWidth}" />
+<meta property="og:image:height" content="${imageHeight}" />
 <meta property="og:url" content="${origin}/share${file ? '?id=' + encodeURIComponent(stem(file)) : ''}" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="${title}" />

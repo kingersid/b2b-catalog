@@ -118,7 +118,7 @@ $("btn-gotapati").onclick = () => {
   $("btn-upcoming").classList.remove("active", "is-upcoming");
 };
 
-let picked = []; // { name, blob, previewUrl }
+let picked = []; // { name, blob, thumbnail, previewUrl }
 
 $("pick").onclick = () => $("files").click();
 $("files").addEventListener("change", async (e) => {
@@ -133,8 +133,9 @@ $("files").addEventListener("change", async (e) => {
         $("status").textContent += "\n⚠️ Skipped landscape photo (" + bmp.width + "×" + bmp.height + ")";
         continue;
       }
-      const blob = await render(bmp, 1800, "image/jpeg", 0.9);
-      picked.push({ name: f.name, blob, previewUrl: URL.createObjectURL(blob) });
+      const originalResult = await render(bmp, 1800, "image/jpeg", 0.9);
+      const thumbnailResult = await renderPreview(bmp);
+      picked.push({ name: f.name, blob: originalResult.blob, thumbnail: thumbnailResult.blob, previewWidth: thumbnailResult.width, previewHeight: thumbnailResult.height, previewUrl: URL.createObjectURL(originalResult.blob) });
       bmp.close();
     } catch (err) {
       $("status").textContent += "\n⚠️ Could not read " + f.name;
@@ -152,7 +153,17 @@ function render(bmp, maxSize, type, quality) {
   }
   canvas.width = w; canvas.height = h;
   canvas.getContext("2d").drawImage(bmp, 0, 0, w, h);
-  return new Promise((res) => canvas.toBlob(res, type, quality));
+  return new Promise((res) => canvas.toBlob((blob) => res({ blob, width: w, height: h }), type, quality));
+}
+
+async function renderPreview(bmp) {
+  for (let maxSize = 600; maxSize >= 300; maxSize -= 50) {
+    for (const quality of [0.78, 0.68, 0.58, 0.48, 0.4]) {
+      const result = await render(bmp, maxSize, "image/jpeg", quality);
+      if (result.width >= 300 && result.blob.size <= 600 * 1024) return result;
+    }
+  }
+  throw new Error("Could not make a preview under 600 KB");
 }
 
 function showGrid() {
@@ -190,6 +201,9 @@ $("go").onclick = async () => {
     form.append("key", key);
     // The optimized blob is JPEG, so give the server a matching filename.
     form.append("design", p.blob, p.name.replace(/\.[^.]+$/, "") + ".jpg");
+    form.append("preview", p.thumbnail, p.name.replace(/\.[^.]+$/, "") + "-preview.jpg");
+    form.append("preview_width", String(p.previewWidth));
+    form.append("preview_height", String(p.previewHeight));
     form.append("is_upcoming", dest === "upcoming" ? "1" : "0");
     form.append("is_gotapati", dest === "gotapati" ? "1" : "0");
 

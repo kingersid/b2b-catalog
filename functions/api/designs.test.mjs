@@ -84,6 +84,29 @@ test('missing midUrl and webpUrl fall back to original R2 upload without 404 or 
   }
 });
 
+test('missing preview image falls back to original R2 upload', async () => {
+  const env = { DESIGNS_BUCKET: makeBucket({
+    'designs/original/preview-id.jpg': { body: 'original', contentType: 'image/jpeg' },
+  }) };
+  const res = await onRequest({
+    request: new Request('https://chandni-catalog.pages.dev/api/designs?img=' + encodeURIComponent('designs/preview/preview-id.jpg')),
+    env,
+  });
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), 'original');
+  assert.equal(res.headers.get('content-type'), 'image/jpeg');
+});
+
+test('full designs payload includes previewUrl', async () => {
+  const env = {
+    CATALOG_DB: { prepare(sql) { return { async all() { return { results: sql.includes('SELECT d.design_id') ? [{ design_id: 'abc', name: 'abc.jpg', sort_order: 1 }] : [] }; } }; } },
+  };
+  const response = await onRequest({ request: new Request('https://example.test/api/designs?format=full'), env });
+  assert.equal(response.status, 200);
+  const { designs } = await response.json();
+  assert.equal(designs[0].previewUrl, 'https://example.test/api/designs?img=designs/preview/abc.jpg');
+});
+
 test('localhost proxies missing R2 images once and blocks loop header', async () => {
   const originalFetch = globalThis.fetch;
   const fetchUrls = [];
