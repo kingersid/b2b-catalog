@@ -63,17 +63,22 @@ async function resolveR2Image(bucket, imgKey) {
 
 const isLocalHost = (hostname) => hostname === "localhost" || hostname === "127.0.0.1";
 
-const json = (data, status = 200) =>
+const json = (data, status = 200, cacheControl = "no-store") =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json", "cache-control": "no-store", ...CORS },
+    headers: { "content-type": "application/json", "cache-control": cacheControl, ...CORS },
   });
+
+// Catalogue list JSON: brief edge cache so repeat visitors skip D1 entirely.
+// Trade-off: a newly uploaded/hidden design or price change can take up to
+// ~60s to appear in list responses (admin/manage endpoints are not cached).
+const LIST_CACHE_CONTROL = "public, max-age=0, s-maxage=60, stale-while-revalidate=300";
 
 export async function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS });
 }
 
-export async function onRequest({ request, env }) {
+export async function onRequest({ request, env, waitUntil }) {
   const url = new URL(request.url);
   const format = url.searchParams.get("format") || "default";
   const imgKey = url.searchParams.get("img");
@@ -98,6 +103,13 @@ export async function onRequest({ request, env }) {
   try {
     // Image proxy mode: serve raw bytes from R2 (with derived -> original fallback)
     if (imgKey) {
+      // Edge-cache image responses so repeat views skip the R2 fetch.
+      // Cache key is the full request URL.
+      const cache = typeof caches !== "undefined" ? caches.default : null;
+      if (cache) {
+        const hit = await cache.match(request);
+        if (hit) return hit;
+      }
       const validPrefix = "designs/";
       if (!imgKey.startsWith(validPrefix) || imgKey.includes("..")) {
         return new Response("Invalid key", { status: 400 });
@@ -126,98 +138,144 @@ export async function onRequest({ request, env }) {
       }
       headers.set("cache-control", "public, max-age=31536000, immutable");
       headers.set("access-control-allow-origin", "*");
-      return new Response(resolved.object.body, { headers });
+      const imageResponse = new Response(resolved.object.body, { headers });
+      if (cache && typeof waitUntil === "function") {
+        waitUntil(cache.put(request, imageResponse.clone()));
+      }
+      return imageResponse;
     }
 
     // Highest order first; uploads receive a new maximum to stay at the top.
+    // Edge-cache list JSON (see LIST_CACHE_CONTROL) so repeat views skip D1.
+    const listCache = typeof caches !== "undefined" ? caches.default : null;
+    if (listCache && request.method === "GET") {
+      const hit = await listCache.match(request);
+      if (hit) return hit;
+    }
+    const respondList = (data) => {
+      const res = json(data, 200, LIST_CACHE_CONTROL);
+      if (listCache && typeof waitUntil === "function") {
+        waitUntil(listCache.put(request, res.clone()));
+      }
+      return res;
+    };
+
     const fabricParam = (url.searchParams.get("fabric") || "").trim().toLowerCase();
     const upcomingParam = (url.searchParams.get("upcoming") || "").trim().toLowerCase();
     const gotapatiParam = (url.searchParams.get("gotapati") || "").trim().toLowerCase();
 
-    let query = "SELECT d.design_id, d.name, d.sort_order, d.created_at, d.active, COALESCE(d.is_upcoming, 0) AS is_upcoming, COALESCE(d.is_gotapati, 0) AS is_gotapati, COALESCE(m.fabric_type, '') AS fabric_type FROM designs d LEFT JOIN design_metadata m ON m.design_id = d.design_id WHERE d.active = 1";
-    let params = [];
+    let where = "d.active = 1";
+    const params = [];
 
     if (gotapatiParam === "1" || gotapatiParam === "true") {
-      query += " AND COALESCE(d.is_gotapati, 0) = 1";
+      where += " AND COALESCE(d.is_gotapati, 0) = 1";
     } else if (upcomingParam === "1" || upcomingParam === "true") {
-      query += " AND COALESCE(d.is_upcoming, 0) = 1 AND COALESCE(d.is_gotapati, 0) = 0";
+      where += " AND COALESCE(d.is_upcoming, 0) = 1 AND COALESCE(d.is_gotapati, 0) = 0";
     } else {
       if (upcomingParam !== "all") {
-        query += " AND COALESCE(d.is_upcoming, 0) = 0";
+        where += " AND COALESCE(d.is_upcoming, 0) = 0";
       }
       if (gotapatiParam !== "all") {
-        query += " AND COALESCE(d.is_gotapati, 0) = 0";
+        where += " AND COALESCE(d.is_gotapati, 0) = 0";
       }
     }
+    if (fabricParam) {
+      // Filter in SQL instead of loading every row and filtering in JS.
+      where += " AND instr(lower(COALESCE(m.fabric_type, '')), ?) > 0";
+      params.push(fabricParam);
+    }
 
-    query += " ORDER BY d.sort_order DESC, d.created_at DESC";
+    const baseQuery =
+      "SELECT d.design_id, d.name, d.sort_order, d.created_at, d.active, COALESCE(d.is_upcoming, 0) AS is_upcoming, COALESCE(d.is_gotapati, 0) AS is_gotapati, COALESCE(m.fabric_type, '') AS fabric_type FROM designs d LEFT JOIN design_metadata m ON m.design_id = d.design_id WHERE " +
+      where +
+      " ORDER BY d.sort_order DESC, d.created_at DESC";
 
-    const stmt = env.CATALOG_DB.prepare(query);
-    const { results: allRows } = params.length ? await stmt.bind(...params).all() : await stmt.all();
-    const results = fabricParam
-      ? allRows.filter((r) => String(r.fabric_type || "").toLowerCase().includes(fabricParam))
-      : allRows;
+    const runQuery = async (sql, bindParams) => {
+      const stmt = env.CATALOG_DB.prepare(sql);
+      const bound = bindParams.length && typeof stmt.bind === "function" ? stmt.bind(...bindParams) : stmt;
+      return (await bound.all()).results;
+    };
 
-    // Rate lookup uses the same key order as price-catalog.html (id, name, stem, lowercase variants).
-    const priceRows = (await env.CATALOG_DB.prepare("SELECT item_id, price FROM prices").all()).results;
-    const priceMap = Object.fromEntries(priceRows.map((r) => [r.item_id, r.price]));
-    const rateFor = (r) => {
+    // Prices only for the designs being returned (rate lookup keys mirror
+    // price-catalog.html: id, name, stem, lowercase variants), instead of
+    // loading the whole prices table on every request.
+    const priceKeysFor = (r) => {
       const name = String(r.name || "");
       const stem = name.replace(/\.[^.]+$/, "");
       const id = String(r.design_id || "");
-      for (const key of [id, name, stem, id.toLowerCase(), name.toLowerCase(), stem.toLowerCase()]) {
-        if (key && Object.prototype.hasOwnProperty.call(priceMap, key)) return priceMap[key];
-      }
-      return null;
+      return [id, name, stem, id.toLowerCase(), name.toLowerCase(), stem.toLowerCase()].filter(Boolean);
     };
+    const loadRates = async (rows) => {
+      const keys = [...new Set(rows.flatMap(priceKeysFor))];
+      if (!keys.length) return () => null;
+      const placeholders = keys.map(() => "?").join(",");
+      const priceRows = await runQuery(
+        `SELECT item_id, price FROM prices WHERE item_id IN (${placeholders})`,
+        keys
+      );
+      const priceMap = Object.fromEntries(priceRows.map((r) => [r.item_id, r.price]));
+      return (r) => {
+        for (const key of priceKeysFor(r)) {
+          if (Object.prototype.hasOwnProperty.call(priceMap, key)) return priceMap[key];
+        }
+        return null;
+      };
+    };
+
+    if (format === "full" || format === "pages") {
+      // Paginate in SQL (LIMIT/OFFSET + window COUNT) so each page request
+      // only reads that page's rows, however often the client loops pages.
+      const page = Math.max(1, Number(url.searchParams.get("page") || 1));
+      const defaultLimit = format === "pages" ? 36 : 100;
+      const limit = Math.max(1, Math.min(Number(url.searchParams.get("limit") || defaultLimit), 100));
+      const offset = (page - 1) * limit;
+      const pageQuery = baseQuery.replace(
+        "SELECT d.design_id,",
+        "SELECT COUNT(*) OVER () AS __total, d.design_id,"
+      ) + " LIMIT ? OFFSET ?";
+      const pageRows = await runQuery(pageQuery, [...params, limit, offset]);
+      let total = pageRows.length ? Number(pageRows[0].__total) : 0;
+      if (!pageRows.length && page > 1) {
+        // Window count is absent on an empty page; count explicitly (rare).
+        const countRows = await runQuery(
+          "SELECT COUNT(*) AS total FROM designs d LEFT JOIN design_metadata m ON m.design_id = d.design_id WHERE " + where,
+          params
+        );
+        total = Number(countRows[0]?.total || 0);
+      }
+      const rateFor = await loadRates(pageRows);
+      const designs = pageRows.map((r) => {
+        const { __total, ...row } = r;
+        const urls = {
+          url: `${origin}/api/designs?img=designs/original/${r.design_id}.jpg`,
+          midUrl: `${origin}/api/designs?img=designs/mid/${r.design_id}.webp`,
+          webpUrl: `${origin}/api/designs?img=designs/webp/${r.design_id}.webp`,
+          previewUrl: `${origin}/api/designs?img=designs/preview/${r.design_id}.jpg`,
+        };
+        return format === "full"
+          ? { ...row, rate: rateFor(r), ...urls }
+          : {
+              design_id: r.design_id,
+              name: r.name,
+              sort_order: r.sort_order,
+              is_upcoming: r.is_upcoming || 0,
+              is_gotapati: r.is_gotapati || 0,
+              fabric_type: r.fabric_type || "",
+              rate: rateFor(r),
+              ...urls,
+            };
+      });
+      return respondList({ designs, page, limit, total, totalPages: Math.ceil(total / limit) });
+    }
+
+    const results = await runQuery(baseQuery, params);
 
     if (format === "files") {
       // Compat: old FILES array was filenames; return design_id + ".jpg" for each
-      return json({ files: results.map((r) => r.design_id + ".jpg") });
+      return respondList({ files: results.map((r) => r.design_id + ".jpg") });
     }
 
-    if (format === "full") {
-      // Include resolved image URLs for each design
-      const page = Math.max(1, Number(url.searchParams.get("page") || 1));
-      const limit = Math.max(1, Math.min(Number(url.searchParams.get("limit") || results.length), 100));
-      const offset = (page - 1) * limit;
-      const total = results.length;
-      const pageItems = results.slice(offset, offset + limit);
-      const designs = pageItems.map((r) => ({
-        ...r,
-        rate: rateFor(r),
-        url: `${origin}/api/designs?img=designs/original/${r.design_id}.jpg`,
-        midUrl: `${origin}/api/designs?img=designs/mid/${r.design_id}.webp`,
-        webpUrl: `${origin}/api/designs?img=designs/webp/${r.design_id}.webp`,
-        previewUrl: `${origin}/api/designs?img=designs/preview/${r.design_id}.jpg`,
-      }));
-      return json({ designs, page, limit, total, totalPages: Math.ceil(total / limit) });
-    }
-
-    if (format === "pages") {
-      // Paginated list with metadata — optimized for lazy-load feeds
-      const page = Math.max(1, Number(url.searchParams.get("page") || 1));
-      const limit = Math.max(1, Math.min(Number(url.searchParams.get("limit") || 36), 100));
-      const offset = (page - 1) * limit;
-      const total = results.length;
-      const pageItems = results.slice(offset, offset + limit);
-      const designs = pageItems.map((r) => ({
-        design_id: r.design_id,
-        name: r.name,
-        sort_order: r.sort_order,
-        is_upcoming: r.is_upcoming || 0,
-        is_gotapati: r.is_gotapati || 0,
-        fabric_type: r.fabric_type || "",
-        rate: rateFor(r),
-        url: `${origin}/api/designs?img=designs/original/${r.design_id}.jpg`,
-        midUrl: `${origin}/api/designs?img=designs/mid/${r.design_id}.webp`,
-        webpUrl: `${origin}/api/designs?img=designs/webp/${r.design_id}.webp`,
-        previewUrl: `${origin}/api/designs?img=designs/preview/${r.design_id}.jpg`,
-      }));
-      return json({ designs, page, limit, total, totalPages: Math.ceil(total / limit) });
-    }
-
-    return json({ designs: results });
+    return respondList({ designs: results });
   } catch (e) {
     return json({ error: e.message }, 500);
   }

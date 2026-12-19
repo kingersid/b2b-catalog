@@ -28,24 +28,40 @@ export async function onRequest(context) {
   const idx = params.get("index");
 
   try {
-    // Fetch designs from D1
-    const { results } = await env.CATALOG_DB
-      .prepare("SELECT design_id, name, sort_order FROM designs WHERE active = 1 ORDER BY sort_order DESC, created_at DESC")
-      .all();
-
-    const files = results.map((r) => r.design_id + ".jpg");
-    const total = files.length;
+    // Fetch only the requested design (with its position + total via window
+    // functions) instead of loading the whole designs table per share hit.
+    const ranked =
+      "SELECT design_id, name, sort_order, ROW_NUMBER() OVER (ORDER BY sort_order DESC, created_at DESC) AS rn, COUNT(*) OVER () AS total FROM designs WHERE active = 1";
+    let row = null;
+    let total = 0;
+    if (id) {
+      const stmt = env.CATALOG_DB.prepare(
+        `SELECT * FROM (${ranked}) WHERE lower(design_id) = lower(?) LIMIT 1`
+      );
+      const bound = typeof stmt.bind === "function" ? stmt.bind(id) : stmt;
+      row = (await bound.all()).results[0] || null;
+    } else if (idx !== null) {
+      const i = parseInt(idx, 10);
+      if (i >= 0) {
+        const stmt = env.CATALOG_DB.prepare(
+          `SELECT * FROM (${ranked}) ORDER BY rn LIMIT 1 OFFSET ?`
+        );
+        const bound = typeof stmt.bind === "function" ? stmt.bind(i) : stmt;
+        row = (await bound.all()).results[0] || null;
+      }
+    }
+    if (!row) {
+      const countStmt = env.CATALOG_DB.prepare(
+        "SELECT COUNT(*) AS total FROM designs WHERE active = 1"
+      );
+      total = Number((await countStmt.all()).results[0]?.total || 0);
+    } else {
+      total = Number(row.total || 0);
+    }
 
     let file = null;
     let designNum = 0;
-
-    if (id) {
-      const idxFound = files.findIndex((f) => f.replace(/\.[^.]+$/, "").toLowerCase() === id.toLowerCase());
-      if (idxFound >= 0) { file = files[idxFound]; designNum = idxFound + 1; }
-    } else if (idx !== null) {
-      const i = parseInt(idx, 10);
-      if (i >= 0 && i < total) { file = files[i]; designNum = i + 1; }
-    }
+    if (row) { file = row.design_id + ".jpg"; designNum = Number(row.rn || 0); }
 
     const stem = (f) => f.replace(/\.[^.]+$/, "");
     // Preview images are generated at 600x900; mirror those dimensions in OG tags.
@@ -54,12 +70,22 @@ export async function onRequest(context) {
     const imageUrl = file ? imgUrl(file) : origin + "/landing.webp";
     let imageWidth = 600;
     let imageHeight = 900;
-    if (file && env.DESIGNS_BUCKET?.get) {
-      const preview = await env.DESIGNS_BUCKET.get(`designs/preview/${stem(file)}.jpg`);
-      if (preview) {
-        const dimensions = jpegDimensions(await preview.arrayBuffer());
-        if (dimensions) ({ width: imageWidth, height: imageHeight } = dimensions);
+    if (file && env.DESIGNS_BUCKET) {
+      // Prefer dimensions from R2 custom metadata (set at upload) via head();
+      // only download the preview bytes as a fallback for older objects.
+      const previewKey = `designs/preview/${stem(file)}.jpg`;
+      let dimensions = null;
+      if (typeof env.DESIGNS_BUCKET.head === "function") {
+        const head = await env.DESIGNS_BUCKET.head(previewKey);
+        const w = Number(head?.customMetadata?.width);
+        const h = Number(head?.customMetadata?.height);
+        if (w > 0 && h > 0) dimensions = { width: w, height: h };
       }
+      if (!dimensions && typeof env.DESIGNS_BUCKET.get === "function") {
+        const preview = await env.DESIGNS_BUCKET.get(previewKey);
+        if (preview) dimensions = jpegDimensions(await preview.arrayBuffer());
+      }
+      if (dimensions) ({ width: imageWidth, height: imageHeight } = dimensions);
     }
     const title = file ? `Design #${designNum} — Chandni Silk Mills` : "Chandni Silk Mills";
     const description = file

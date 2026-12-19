@@ -99,7 +99,7 @@ test('missing preview image falls back to original R2 upload', async () => {
 
 test('full designs payload includes previewUrl', async () => {
   const env = {
-    CATALOG_DB: { prepare(sql) { return { async all() { return { results: sql.includes('SELECT d.design_id') ? [{ design_id: 'abc', name: 'abc.jpg', sort_order: 1 }] : [] }; } }; } },
+    CATALOG_DB: { prepare(sql) { const stmt = { bind() { return stmt; }, async all() { return { results: sql.includes('d.design_id') ? [{ __total: 1, design_id: 'abc', name: 'abc.jpg', sort_order: 1 }] : [] }; } }; return stmt; } },
   };
   const response = await onRequest({ request: new Request('https://example.test/api/designs?format=full'), env });
   assert.equal(response.status, 200);
@@ -152,11 +152,13 @@ test('isolates Gota Pati designs into gotapati=1 sub-catalog and excludes from d
     CATALOG_DB: {
       prepare(sql) {
         queries.push(sql);
-        return {
+        const stmt = {
+          bind() { return stmt; },
           async all() {
             return { results: [] };
           },
         };
+        return stmt;
       },
     },
   };
@@ -166,9 +168,9 @@ test('isolates Gota Pati designs into gotapati=1 sub-catalog and excludes from d
   assert.match(queries[0], /COALESCE\(d\.is_gotapati, 0\) = 0/);
 
   await onRequest({ request: new Request('https://chandni-catalog.pages.dev/api/designs?format=pages&gotapati=1'), env });
-  assert.match(queries[2], /COALESCE\(d\.is_gotapati, 0\) = 1/);
+  assert.match(queries[1], /COALESCE\(d\.is_gotapati, 0\) = 1/);
 
   await onRequest({ request: new Request('https://chandni-catalog.pages.dev/api/designs?format=pages&upcoming=1'), env });
-  assert.match(queries[4], /COALESCE\(d\.is_upcoming, 0\) = 1/);
-  assert.match(queries[4], /COALESCE\(d\.is_gotapati, 0\) = 0/);
+  assert.match(queries[2], /COALESCE\(d\.is_upcoming, 0\) = 1/);
+  assert.match(queries[2], /COALESCE\(d\.is_gotapati, 0\) = 0/);
 });
