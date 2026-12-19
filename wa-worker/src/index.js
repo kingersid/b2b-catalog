@@ -545,7 +545,7 @@ export default {
   async scheduled(_controller, env, ctx) {
     const stamp = now();
     const { results } = await env.CATALOG_DB.prepare(
-      "SELECT message_id FROM wa_inbox WHERE attempts < 3 AND ((status = 'pending' AND available_at <= ?) OR (status = 'processing' AND lease_until < ?)) ORDER BY received_at LIMIT 20"
+      "SELECT message_id FROM wa_inbox WHERE attempts < 3 AND ((status = 'pending' AND available_at <= ?) OR (status = 'processing' AND lease_until < ?)) ORDER BY received_at LIMIT 5"
     ).bind(stamp, stamp).all();
     for (const row of results) ctx.waitUntil(processMessage(env, row.message_id));
   }
