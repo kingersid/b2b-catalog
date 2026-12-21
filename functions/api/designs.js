@@ -205,15 +205,20 @@ export async function onRequest({ request, env, waitUntil }) {
       const id = String(r.design_id || "");
       return [id, name, stem, id.toLowerCase(), name.toLowerCase(), stem.toLowerCase()].filter(Boolean);
     };
+    const MAX_SQL_VARS = 90; // D1 enforces a max of 100 bound parameters per query.
     const loadRates = async (rows) => {
       const keys = [...new Set(rows.flatMap(priceKeysFor))];
       if (!keys.length) return () => null;
-      const placeholders = keys.map(() => "?").join(",");
-      const priceRows = await runQuery(
-        `SELECT item_id, price FROM prices WHERE item_id IN (${placeholders})`,
-        keys
-      );
-      const priceMap = Object.fromEntries(priceRows.map((r) => [r.item_id, r.price]));
+      const priceMap = {};
+      for (let i = 0; i < keys.length; i += MAX_SQL_VARS) {
+        const batch = keys.slice(i, i + MAX_SQL_VARS);
+        const placeholders = batch.map(() => "?").join(",");
+        const priceRows = await runQuery(
+          `SELECT item_id, price FROM prices WHERE item_id IN (${placeholders})`,
+          batch
+        );
+        for (const r of priceRows) priceMap[r.item_id] = r.price;
+      }
       return (r) => {
         for (const key of priceKeysFor(r)) {
           if (Object.prototype.hasOwnProperty.call(priceMap, key)) return priceMap[key];

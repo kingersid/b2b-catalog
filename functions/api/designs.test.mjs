@@ -174,3 +174,51 @@ test('isolates Gota Pati designs into gotapati=1 sub-catalog and excludes from d
   assert.match(queries[2], /COALESCE\(d\.is_upcoming, 0\) = 1/);
   assert.match(queries[2], /COALESCE\(d\.is_gotapati, 0\) = 0/);
 });
+
+test('chunks price lookup queries to stay within D1 SQL variable limit', async () => {
+  const rows = Array.from({ length: 40 }, (_, i) => ({
+    __total: 40,
+    design_id: `DESIGN-${i}`,
+    name: `Photo_${i}.JPG`,
+    sort_order: 40 - i,
+  }));
+  const prices = {
+    'DESIGN-0': 100,
+    'photo_39': 250,
+  };
+  const priceBatchSizes = [];
+  const env = {
+    CATALOG_DB: {
+      prepare(sql) {
+        let bound = [];
+        const stmt = {
+          bind(...args) { bound = args; return stmt; },
+          async all() {
+            if (sql.includes('FROM prices WHERE item_id IN')) {
+              priceBatchSizes.push(bound.length);
+              assert.ok(bound.length <= 100, `Expected <= 100 SQL vars, got ${bound.length}`);
+              return {
+                results: bound
+                  .filter((k) => Object.prototype.hasOwnProperty.call(prices, k))
+                  .map((k) => ({ item_id: k, price: prices[k] })),
+              };
+            }
+            return { results: rows };
+          },
+        };
+        return stmt;
+      },
+    },
+  };
+
+  const res = await onRequest({
+    request: new Request('https://chandni-catalog.pages.dev/api/designs?format=pages&limit=100&page=1'),
+    env,
+  });
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.designs.length, 40);
+  assert.equal(data.designs[0].rate, 100);
+  assert.equal(data.designs[39].rate, 250);
+  assert.ok(priceBatchSizes.length >= 2, 'Expected multiple price lookup batches');
+});
