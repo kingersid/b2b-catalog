@@ -558,7 +558,7 @@
   <main class="home-view">
     <div class="hero-prompt">
       <h2>अपना फ़ैब्रिक चुनें</h2>
-      <span>3×3 कैटलॉग</span>
+      <span>फ़ैब्रिक कैटलॉग</span>
     </div>
 
     <section class="fabric-grid" id="fabric-grid" aria-label="फ़ैब्रिक श्रेणियाँ"></section>
@@ -611,17 +611,19 @@
   const PROD_ORIGIN = "https://chandni-catalog.pages.dev";
   const CATALOG_API = (location.protocol === "file:" ? PROD_ORIGIN : location.origin) + "/api/catalog";
 
-  // Exact 3x3 fabric bifurcation (8 live ready fabrics + All Designs as 9th tile; Gota Pati lives in /gotapati)
+  // Fabric bifurcation (live ready fabrics + All Designs tile; Gota Pati lives in /gotapati)
   const FABRIC_TILES = [
-    { key: "Phantom Silk",  hi: "फैंटम सिल्क",    en: "Phantom Silk" },
-    { key: "Velvet",        hi: "वेलवेट",         en: "Velvet" },
-    { key: "Saga Silk",     hi: "सागा सिल्क",      en: "Saga Silk" },
-    { key: "Fendy",         hi: "फेंडी",           en: "Fendy" },
-    { key: "Velvet 9000",   hi: "वेलवेट 9000",    en: "Velvet 9000" },
-    { key: "Nett",          hi: "नेट",            en: "Nett" },
-    { key: "Mono Banglori", hi: "मोनो बैंग्लोरी",  en: "Mono Banglori" },
-    { key: "Moss Satin",    hi: "मॉस सैटिन",      en: "Moss Satin" },
-    { key: "ALL",           hi: "सभी डिज़ाइन",     en: "All Designs" },
+    { key: "Phantom Silk",   hi: "फैंटम सिल्क",    en: "Phantom Silk" },
+    { key: "Velvet",         hi: "वेलवेट",         en: "Velvet" },
+    { key: "Saga Silk",      hi: "सागा सिल्क",      en: "Saga Silk" },
+    { key: "Fendy",          hi: "फेंडी",           en: "Fendy" },
+    { key: "Fendy Crush",    hi: "फेंडी क्रश",       en: "Fendy Crush" },
+    { key: "Position Print", hi: "पोज़िशन प्रिंट",  en: "Position Print" },
+    { key: "Velvet 9000",    hi: "वेलवेट 9000",    en: "Velvet 9000" },
+    { key: "Nett",           hi: "नेट",            en: "Nett" },
+    { key: "Mono Banglori",  hi: "मोनो बैंग्लोरी",  en: "Mono Banglori" },
+    { key: "Moss Satin",     hi: "मॉस सैटिन",      en: "Moss Satin" },
+    { key: "ALL",            hi: "सभी डिज़ाइन",     en: "All Designs" },
   ];
 
   const app = document.getElementById("app");
@@ -745,7 +747,7 @@
 
   function openFabric(key) {
     activeFabric = key;
-    const tile = FABRIC_TILES.find(t => t.key === key) || FABRIC_TILES[8];
+    const tile = FABRIC_TILES.find(t => t.key === key) || FABRIC_TILES[FABRIC_TILES.length - 1];
     activeFiltered = allDesigns.filter(d => matchesFabric(d, key));
 
     app.classList.add("in-deep");
@@ -794,7 +796,7 @@
   function updateLightbox() {
     const d = activeFiltered[lbIndex];
     if (!d) return;
-    const tile = FABRIC_TILES.find(t => t.key === activeFabric) || FABRIC_TILES[8];
+    const tile = FABRIC_TILES.find(t => t.key === activeFabric) || FABRIC_TILES[FABRIC_TILES.length - 1];
     const shareUrl = `${PROD_ORIGIN}/share?id=${encodeURIComponent(d.design_id)}`;
     lbTitle.textContent = `${tile.hi} • डिज़ाइन #${lbIndex + 1} / ${activeFiltered.length}`;
     lbImg.src = d.url || d.midUrl;
